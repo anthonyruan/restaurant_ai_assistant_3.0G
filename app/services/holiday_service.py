@@ -1,65 +1,54 @@
-import requests
 import datetime
+
+import requests
 from flask import current_app
-from app.utils import ttl_cache
+
+from app.errors import ServiceError
+from app.utils import local_now, ttl_cache
+
+
+def _national_holidays(country, year):
+    """(date, name) for every national holiday in the year, earliest first."""
+    response = requests.get(
+        "https://calendarific.com/api/v2/holidays",
+        params={"api_key": current_app.config["HOLIDAY_API_KEY"], "country": country, "year": year},
+        timeout=15
+    )
+    response.raise_for_status()
+    holidays = response.json()["response"]["holidays"]
+    return sorted(
+        (datetime.date.fromisoformat(h["date"]["iso"][:10]), h["name"])
+        for h in holidays if 'National holiday' in h.get('type', [])
+    )
+
 
 @ttl_cache(ttl_seconds=600)
 def get_holiday_info(country="US"):
-    api_key = current_app.config["HOLIDAY_API_KEY"]
-    tomorrow = datetime.datetime.utcnow().date() + datetime.timedelta(days=1)
-
-    url = "https://calendarific.com/api/v2/holidays"
-    
-    # Check tomorrow
-    params = {
-        "api_key": api_key,
-        "country": country,
-        "year": tomorrow.year,
-        "month": tomorrow.month,
-        "day": tomorrow.day
-    }
+    today = local_now().date()
+    tomorrow = today + datetime.timedelta(days=1)
 
     try:
-        response = requests.get(url, params=params)
-        holidays = response.json().get("response", {}).get("holidays", [])
-        
-        # Filter for National holidays only
-        holidays = [h for h in holidays if 'National holiday' in h.get('type', [])]
-        
-        if holidays:
-            name = holidays[0].get("name", "Holiday")
-            return {
-                "is_holiday": True,
-                "message": f"🎉 Tomorrow is {name}!"
-            }
-            
-        # If not holiday, find next one
-        upcoming_params = {
-            "api_key": api_key,
-            "country": country,
-            "year": tomorrow.year
-        }
-        upcoming_response = requests.get(url, params=upcoming_params)
-        all_holidays = upcoming_response.json().get("response", {}).get("holidays", [])
-        
-        # Filter for National holidays only
-        all_holidays = [h for h in all_holidays if 'National holiday' in h.get('type', [])]
-        
-        future_holidays = [h for h in all_holidays if datetime.date.fromisoformat(h["date"]["iso"][:10]) > tomorrow]
-        future_holidays.sort(key=lambda h: datetime.date.fromisoformat(h["date"]["iso"][:10]))
-        
-        if future_holidays:
-            next_holiday = future_holidays[0]
-            next_date = datetime.date.fromisoformat(next_holiday["date"]["iso"][:10])
-            delta = (next_date - tomorrow).days
-            return {
-                "is_holiday": False,
-                "next_holiday_in_days": delta,
-                "message": f"🗓️ Tomorrow is not a holiday. {delta} days left until {next_holiday['name']}."
-            }
-            
-        return {"is_holiday": False, "message": "No upcoming holidays found."}
-        
+        upcoming = []
+        # Late in December the next holiday is in the following year.
+        for year in (tomorrow.year, tomorrow.year + 1):
+            upcoming = [h for h in _national_holidays(country, year) if h[0] >= tomorrow]
+            if upcoming:
+                break
     except Exception as e:
-        print(f"❌ Error fetching holiday: {e}")
-        return {"is_holiday": False, "message": "⚠️ Error fetching holiday info."}
+        # Only the type: the exception text contains the URL, including the API key.
+        print(f"❌ Error fetching holiday: {type(e).__name__}")
+        raise ServiceError("Could not load holiday info.") from e
+
+    if not upcoming:
+        return {"is_holiday": False, "message": "No upcoming holidays found."}
+
+    date, name = upcoming[0]
+    if date == tomorrow:
+        return {"is_holiday": True, "message": f"🎉 Tomorrow is {name}!"}
+
+    days = (date - today).days
+    return {
+        "is_holiday": False,
+        "next_holiday_in_days": days,
+        "message": f"🗓️ Tomorrow is not a holiday. {days} days left until {name}."
+    }

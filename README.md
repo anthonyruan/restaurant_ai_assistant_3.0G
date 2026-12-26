@@ -1,118 +1,65 @@
-# Restaurant AI Assistant 2.0
+# Restaurant AI Assistant 3.0
 
-This is a Flask web application designed to help restaurant owners automate their social media marketing. It fetches top-selling dishes from Square, gets current weather data, and checks for upcoming holidays to generate relevant promotional content using OpenAI's GPT-4 and DALL-E 3.
+Creates Instagram posts for the restaurant from yesterday's top sellers (Square), the
+weather (OpenWeatherMap) and upcoming holidays (Calendarific). Captions and holiday images
+come from OpenAI; dish photos come from the Image Library in Cloudinary.
 
-## How to Run the Project
+- `app/`: Flask API
+- `frontend/`: React + Vite app
+- `tests/`: backend tests
+- `legacy/`: the old single-file version, not used
 
-This project can be run using either Poetry or Python's standard `pip` and `venv`.
+## Setup
 
-### Method 1: Using Poetry (Recommended if you have it)
+Create a `.env` file in the project root (never commit it):
 
-### 1. Prerequisites
+| Variable | Purpose |
+|---|---|
+| `APP_PASSWORD` | **Required.** Password for logging in. The API refuses all requests until it is set. Use a long one. |
+| `SECRET_KEY` | A long random string, used to sign logins |
+| `OPENAI_API_KEY` | Captions and holiday images |
+| `SQUARE_ACCESS_TOKEN`, `SQUARE_LOCATION_ID` | Sales data |
+| `WEATHER_API_KEY` | OpenWeatherMap |
+| `HOLIDAY_API_KEY` | Calendarific |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Image Library, generated images and saved settings |
+| `IG_USER_ID`, `IG_ACCESS_TOKEN` | Posting to Instagram |
+| `RESTAURANT_TIMEZONE` | Optional, default `America/New_York` |
+| `OPENAI_TEXT_MODEL`, `OPENAI_IMAGE_MODEL` | Optional, default `gpt-6-luna` and `gpt-image-2.6-flare` |
 
-*   **Python 3.11+**
-*   **Poetry**: This project uses Poetry for dependency management. If you don't have it, you can install it by following the official instructions: [https://python-poetry.org/docs/#installation](https://python-poetry.org/docs/#installation)
+Changing `APP_PASSWORD` or `SECRET_KEY` logs everyone out.
 
-### 2. Install Dependencies
+## Run locally
 
-Once you have Poetry installed, navigate to the project's root directory in your terminal and run:
-
-```bash
-poetry install
-```
-
-This will create a virtual environment and install all the necessary Python packages.
-
-### 3. Set Up Environment Variables
-
-The application requires API keys from several services to function correctly. You need to create a file named `.env` in the root of the project directory.
-
-1.  Create the file:
-    ```bash
-    touch .env
-    ```
-2.  Open the `.env` file and add the following lines, replacing the placeholder values with your actual API keys:
-
-    ```
-    # OpenAI API Key (for generating text and images)
-    OPENAI_API_KEY="YOUR_OPENAI_API_KEY"
-
-    # Square API Credentials (for fetching sales data)
-    SQUARE_ACCESS_TOKEN="YOUR_SQUARE_ACCESS_TOKEN"
-    SQUARE_LOCATION_ID="YOUR_SQUARE_LOCATION_ID"
-
-    # OpenWeatherMap API Key (for weather data)
-    WEATHER_API_KEY="YOUR_OPENWEATHERMAP_API_KEY"
-
-    # Calendarific API Key (for holiday data)
-    HOLIDAY_API_KEY="YOUR_CALENDARIFIC_API_KEY"
-    ```
-
-### 4. Run the Application
-
-After installing the dependencies and setting up your environment variables, you can run the Flask development server with this command:
+Backend (Python 3.11+), at `http://127.0.0.1:5000`:
 
 ```bash
-poetry run flask --app main run
-```
-
-You should see output indicating that the server is running. You can then access the application by opening your web browser and navigating to the URL provided (usually `http://127.0.0.1:5000`).
-
-### Method 2: Using Pip and Venv (If you don't have Poetry)
-
-If you prefer not to install Poetry, you can use Python's built-in package manager, `pip`.
-
-#### 1. Create and Activate a Virtual Environment
-
-It's a good practice to create a virtual environment to keep project dependencies isolated.
-
-```bash
-# Create a virtual environment named 'venv'
 python3 -m venv venv
-
-# Activate the virtual environment
-# On macOS/Linux:
 source venv/bin/activate
-# On Windows:
-# venv\Scripts\activate
+pip install -r requirements.txt
+python run.py
 ```
-You'll know it's active when you see `(venv)` at the beginning of your terminal prompt.
 
-#### 2. Install Dependencies with Pip
-
-Run the following command to install the necessary packages:
+Frontend, at `http://localhost:5173`:
 
 ```bash
-pip install flask gunicorn openai requests python-dotenv
+cd frontend
+npm install
+npm run dev
 ```
 
-#### 3. Set Up Environment Variables
-
-This step is the same as in the Poetry method. Create a `.env` file in the project root and add your API keys.
-
-```
-OPENAI_API_KEY="YOUR_OPENAI_API_KEY"
-SQUARE_ACCESS_TOKEN="YOUR_SQUARE_ACCESS_TOKEN"
-SQUARE_LOCATION_ID="YOUR_SQUARE_LOCATION_ID"
-WEATHER_API_KEY="YOUR_OPENWEATHERMAP_API_KEY"
-HOLIDAY_API_KEY="YOUR_CALENDARIFIC_API_KEY"
-```
-
-#### 4. Run the Application
-
-With the virtual environment activated, run the Flask development server:
+## Test
 
 ```bash
-flask --app main run
+pip install -r requirements-dev.txt
+pytest
 ```
 
-Access the application at `http://127.0.0.1:5000`.
+```bash
+cd frontend && npm run lint && npm run build
+```
 
-## Project Structure
+## Deploy
 
-*   `main.py`: The main Flask application file containing all the routes and logic.
-*   `templates/`: Contains the HTML templates for the web interface.
-*   `static/`: Contains static assets like CSS, JavaScript, and images.
-*   `pyproject.toml`: Defines project dependencies for Poetry.
-*   `dish_image_map.json`: A file that maps dish names to specific image files.
-*   `.env`: (You need to create this) Stores your secret API keys. 
+- Backend: `./build.sh`, then `gunicorn run:app` from the project root, so that
+  `gunicorn.conf.py` is picked up. Set the variables above on the host.
+- Frontend: build `frontend/` with `VITE_API_URL` set to the backend URL ending in `/api`.

@@ -1,9 +1,27 @@
-import time
+import datetime
 import functools
+import time
+from zoneinfo import ZoneInfo
+
+from flask import current_app
+
+def local_timezone():
+    return ZoneInfo(current_app.config["RESTAURANT_TIMEZONE"])
+
+def local_now():
+    """Current time at the restaurant."""
+    return datetime.datetime.now(local_timezone())
+
+_caches = []
+
+def clear_caches():
+    for cache in _caches:
+        cache.clear()
 
 def ttl_cache(ttl_seconds):
     def decorator(func):
         cache = {}
+        _caches.append(cache)
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             now = time.time()

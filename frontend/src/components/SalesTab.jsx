@@ -1,16 +1,10 @@
 import React, { useEffect } from 'react';
-import { getTopDishes, generateCaption, generateImage } from '../api/client';
+import { getErrorMessage, getTopDishes, generateCaption, generateImage } from '../api/client';
 import ContentCard from './ContentCard';
 import { Trophy } from 'lucide-react';
 
 const SalesTab = ({ state, setState }) => {
     const { dishes, selectedDish, caption, imageUrl, loadingDishes, loadingCaption, loadingImage } = state;
-
-    useEffect(() => {
-        if (dishes.length === 0) {
-            fetchDishes();
-        }
-    }, []);
 
     const fetchDishes = async () => {
         try {
@@ -22,7 +16,7 @@ const SalesTab = ({ state, setState }) => {
             }
         } catch (error) {
             console.error("Failed to fetch dishes", error);
-            setState(prev => ({ ...prev, loadingDishes: false }));
+            setState(prev => ({ ...prev, loadError: getErrorMessage(error, 'Could not load data.'), loadingDishes: false }));
         }
     };
 
@@ -33,36 +27,44 @@ const SalesTab = ({ state, setState }) => {
         }
 
         // Reset variant when switching dishes
-        setState(prev => ({ ...prev, selectedDish: dish, dishVariant: '' }));
+        setState(prev => ({ ...prev, selectedDish: dish, dishVariant: '', caption: '', imageUrl: '' }));
 
-        // Trigger generation (initially without variant)
-        handleGenerateCaption(dish.name);
-        handleGenerateImage(dish.name); // This will call with "" variant initially, which is fine
+        // `state` still holds the previous dish's variant here, so pass an empty one
+        handleGenerateCaption(dish.name, '');
+        handleGenerateImage(dish.name, '');
     };
 
-    const handleGenerateCaption = async (dishName) => {
-        setState(prev => ({ ...prev, loadingCaption: true }));
-        const fullDishName = state.dishVariant ? `${state.dishVariant} ${dishName}` : dishName;
+    const handleGenerateCaption = async (dishName, variant = state.dishVariant) => {
+        setState(prev => ({ ...prev, loadingCaption: true, captionError: '' }));
+        const fullDishName = variant ? `${variant} ${dishName}` : dishName;
         try {
             const res = await generateCaption('sales', { dish_name: fullDishName });
             setState(prev => ({ ...prev, caption: res.data.caption, loadingCaption: false }));
         } catch (error) {
             console.error(error);
-            setState(prev => ({ ...prev, loadingCaption: false }));
+            setState(prev => ({ ...prev, caption: '', captionError: getErrorMessage(error, 'Could not generate a caption.'), loadingCaption: false }));
         }
     };
 
-    const handleGenerateImage = async (dishName) => {
-        setState(prev => ({ ...prev, loadingImage: true }));
-        const fullDishName = state.dishVariant ? `${state.dishVariant} ${dishName}` : dishName;
+    const handleGenerateImage = async (dishName, variant = state.dishVariant) => {
+        setState(prev => ({ ...prev, loadingImage: true, imageError: '' }));
+        const fullDishName = variant ? `${variant} ${dishName}` : dishName;
         try {
             const res = await generateImage('sales', { dish_name: fullDishName });
             setState(prev => ({ ...prev, imageUrl: res.data.image_url, loadingImage: false }));
         } catch (error) {
             console.error(error);
-            setState(prev => ({ ...prev, loadingImage: false }));
+            setState(prev => ({ ...prev, imageUrl: '', imageError: getErrorMessage(error, 'Could not load an image.'), loadingImage: false }));
         }
     };
+
+    useEffect(() => {
+        if (dishes.length === 0) {
+            fetchDishes();
+        }
+        // Load once per visit; the data is kept in the Dashboard state.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     return (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -76,6 +78,8 @@ const SalesTab = ({ state, setState }) => {
                         <div className="animate-pulse space-y-4">
                             {[1, 2, 3].map(i => <div key={i} className="h-12 bg-gray-100 rounded-lg"></div>)}
                         </div>
+                    ) : dishes.length === 0 ? (
+                        <p className="text-gray-500">{state.loadError || 'No completed sales yesterday.'}</p>
                     ) : (
                         <div className="space-y-3">
                             {dishes.map((dish, index) => {
@@ -130,6 +134,9 @@ const SalesTab = ({ state, setState }) => {
                     imageUrl={imageUrl}
                     onRegenerateCaption={() => selectedDish && handleGenerateCaption(selectedDish.name)}
                     onRegenerateImage={() => selectedDish && handleGenerateImage(selectedDish.name)}
+                    onCaptionChange={(text) => setState(prev => ({ ...prev, caption: text }))}
+                    captionError={state.captionError}
+                    imageError={state.imageError}
                     isLoadingCaption={loadingCaption}
                     isLoadingImage={loadingImage}
                 />

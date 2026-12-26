@@ -1,105 +1,80 @@
-import os
-import json
+import base64
+import random
+
 import openai
 from flask import current_app
-from app.utils import ttl_cache
 
-from app.services import settings_service, image_service
-
-# Hashtags are now fetched dynamically
+from app.errors import ServiceError
+from app.services import image_service, settings_service
 
 
 def get_client():
-    return openai.OpenAI(api_key=current_app.config["OPENAI_API_KEY"])
+    return openai.OpenAI(api_key=current_app.config["OPENAI_API_KEY"], timeout=60, max_retries=1)
 
-@ttl_cache(ttl_seconds=600)
-def generate_caption(dish_name):
-    client = get_client()
+
+def _write_caption(prompt):
     try:
-        prompt = f"Write an Instagram caption to promote the Vietnamese dish '{dish_name}' in an appetizing, fun, and catchy way."
-        response = client.chat.completions.create(
-            model="gpt-4",
-            messages=[{"role": "user", "content": prompt}]
+        response = get_client().chat.completions.create(
+            model=current_app.config["OPENAI_TEXT_MODEL"],
+            reasoning_effort="low",
+            messages=[{
+                "role": "user",
+                "content": prompt + " Reply with only the caption text, without hashtags."
+            }]
         )
-        caption = response.choices[0].message.content.strip() + "\n\n" + settings_service.get_hashtags()
-        return {"caption": caption}
+        text = (response.choices[0].message.content or "").strip()
     except Exception as e:
-        return {"caption": f"⚠️ Error generating caption: {str(e)}" + "\n\n" + settings_service.get_hashtags()}
+        print(f"❌ Error generating caption: {type(e).__name__}: {e}")
+        raise ServiceError("Could not generate a caption. Please try again.") from e
+    if not text:
+        raise ServiceError("The AI returned an empty caption. Please try again.")
+    return text + "\n\n" + settings_service.get_hashtags()
 
-@ttl_cache(ttl_seconds=600)
+
+def generate_caption(dish_name):
+    return {"caption": _write_caption(
+        f"Write an Instagram caption to promote the Vietnamese dish '{dish_name}' "
+        "in an appetizing, fun, and catchy way."
+    )}
+
+
 def generate_weather_caption(weather_data):
     if not weather_data:
-        return {"caption": "⚠️ Weather data unavailable" + "\n\n" + settings_service.get_hashtags(), "dish_name": None}
-        
-    client = get_client()
-    
-    # Load dish map to get list of dishes
-    # Load dish map to get list of dishes
-    try:
-        dish_image_map = image_service.get_all_images()
-        dish_list = list(dish_image_map.keys())
-    except Exception:
-        dish_list = []
-        
-    # Select a random dish if available, or just use generic
-    import random
+        raise ServiceError("Weather data is unavailable.", status=400)
+
+    dish_list = [name for name in image_service.get_all_images() if name != "Uncategorized"]
     selected_dish = random.choice(dish_list) if dish_list else "Vietnamese Pho"
 
-    prompt = (
+    caption = _write_caption(
         f"Write an Instagram caption recommending {selected_dish} for a {weather_data['description']} day "
         f"with a temperature of {weather_data['temp']}°F. "
-        f"Make the caption appealing and cozy."
+        "Make the caption appealing and cozy."
     )
-    
-    try:
-        response = client.chat.completions.create(
-            model="gpt-4",
-            messages=[{"role": "user", "content": prompt}]
-        )
-        caption = response.choices[0].message.content.strip() + "\n\n" + settings_service.get_hashtags()
-        return {"caption": caption, "dish_name": selected_dish}
-    except Exception as e:
-        return {"caption": f"⚠️ Error generating weather caption: {str(e)}" + "\n\n" + settings_service.get_hashtags(), "dish_name": None}
+    return {"caption": caption, "dish_name": selected_dish}
 
-@ttl_cache(ttl_seconds=600)
+
 def generate_holiday_caption(holiday_message):
-    client = get_client()
-    prompt = (
+    return _write_caption(
         f"Write an Instagram caption based on this holiday info: '{holiday_message}'. "
-        f"Connect it to enjoying delicious Vietnamese food. Make it festive and fun."
+        "Connect it to enjoying delicious Vietnamese food. Make it festive and fun."
     )
-    try:
-        response = client.chat.completions.create(
-            model="gpt-4",
-            messages=[{"role": "user", "content": prompt}]
-        )
-        return response.choices[0].message.content.strip() + "\n\n" + settings_service.get_hashtags()
-    except Exception as e:
-        return f"⚠️ Error generating holiday caption: {str(e)}" + "\n\n" + settings_service.get_hashtags()
+
 
 def generate_image(prompt):
-    client = get_client()
+    """Generate an image and return a public URL for it."""
     try:
-        response = client.images.generate(
-            model="dall-e-3",
+        # GPT image models return the image data itself, never a URL.
+        response = get_client().with_options(timeout=150, max_retries=0).images.generate(
+            model=current_app.config["OPENAI_IMAGE_MODEL"],
             prompt=prompt,
             n=1,
-            size="1024x1024"
+            size="1024x1024",
+            quality="medium",
+            output_format="jpeg"
         )
-        return response.data[0].url
+        image = base64.b64decode(response.data[0].b64_json)
     except Exception as e:
-        print(f"❌ Error generating image: {e}")
-        return None
-
-def get_dish_image_url(dish_name):
-    # Check if we have a mapped image or override
-    dish_prompt_overrides = {
-        "Sandwich": "Vietnamese Bánh Mì with grilled pork, pickled carrots, cilantro, on a crusty baguette",
-        "Pho": "Vietnamese Pho noodle soup with beef, basil, bean sprouts, and lime",
-        "Vermicelli": "Vietnamese grilled pork vermicelli bowl with fresh herbs and fish sauce",
-        "Spring Roll": "Vietnamese fresh spring rolls with shrimp and vermicelli"
-    }
-    
-    prompt_base = dish_prompt_overrides.get(dish_name, dish_name)
-    prompt = f"A high-quality Instagram-style food photo of {prompt_base}, on a wooden table, studio lighting, delicious and fresh, close-up"
-    return generate_image(prompt)
+        print(f"❌ Error generating image: {type(e).__name__}: {e}")
+        raise ServiceError("Could not generate an image. Please try again.") from e
+    # Instagram fetches the image by URL, so it has to be hosted somewhere public.
+    return image_service.upload_generated_image(image)

@@ -14,6 +14,8 @@ def create_app(config_class=Config):
 
     # Register Blueprints
     from .api.routes import api_bp
+    from .auth import auth_bp
+    app.register_blueprint(auth_bp, url_prefix='/api/auth')
     app.register_blueprint(api_bp, url_prefix='/api')
 
     # Fix for Render/Heroku proxy (to ensure https urls)

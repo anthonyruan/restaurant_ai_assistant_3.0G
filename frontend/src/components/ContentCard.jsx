@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { RefreshCw, Instagram, Edit2, Check, X } from 'lucide-react';
-import { postToInstagram } from '../api/client';
+import { getErrorMessage, postToInstagram } from '../api/client';
 
 const ContentCard = ({
     title,
@@ -8,18 +8,23 @@ const ContentCard = ({
     imageUrl,
     onRegenerateCaption,
     onRegenerateImage,
+    onCaptionChange,
+    captionError,
+    imageError,
     isLoadingCaption,
     isLoadingImage
 }) => {
     const [isEditing, setIsEditing] = useState(false);
     const [editedCaption, setEditedCaption] = useState(caption);
     const [isPosting, setIsPosting] = useState(false);
+    const [postError, setPostError] = useState('');
     const [postStatus, setPostStatus] = useState(null); // 'success' | 'error'
 
     const handlePost = async () => {
         if (!imageUrl || !caption) return;
         setIsPosting(true);
         setPostStatus(null);
+        setPostError('');
         try {
             const finalCaption = isEditing ? editedCaption : caption;
             await postToInstagram(imageUrl, finalCaption);
@@ -28,6 +33,7 @@ const ContentCard = ({
         } catch (error) {
             console.error(error);
             setPostStatus('error');
+            setPostError(getErrorMessage(error, 'Could not post. Check Instagram before trying again.'));
         } finally {
             setIsPosting(false);
         }
@@ -52,7 +58,7 @@ const ContentCard = ({
                         <div className="flex space-x-2">
                             {isEditing ? (
                                 <>
-                                    <button onClick={() => setIsEditing(false)} className="text-green-600 hover:text-green-700"><Check size={16} /></button>
+                                    <button onClick={() => { onCaptionChange(editedCaption); setIsEditing(false); }} className="text-green-600 hover:text-green-700"><Check size={16} /></button>
                                     <button onClick={() => { setIsEditing(false); setEditedCaption(caption); }} className="text-red-500 hover:text-red-600"><X size={16} /></button>
                                 </>
                             ) : (
@@ -79,6 +85,7 @@ const ContentCard = ({
                             {caption || <span className="text-gray-400 italic">No caption generated yet...</span>}
                         </div>
                     )}
+                    {captionError && <p role="alert" className="text-sm text-red-600">{captionError}</p>}
                 </div>
 
                 {/* Image Section */}
@@ -103,13 +110,14 @@ const ContentCard = ({
                             </div>
                         )}
                     </div>
+                    {imageError && <p role="alert" className="text-sm text-red-600">{imageError}</p>}
                 </div>
             </div>
 
             <div className="p-6 bg-gray-50 border-t border-gray-100">
                 <button
                     onClick={handlePost}
-                    disabled={isPosting || !imageUrl || !caption}
+                    disabled={isPosting || isLoadingCaption || isLoadingImage || !imageUrl || !caption}
                     className={`w-full flex items-center justify-center py-3 px-4 rounded-lg text-white font-medium transition-all shadow-lg ${postStatus === 'success' ? 'bg-green-500 hover:bg-green-600' :
                             postStatus === 'error' ? 'bg-red-500 hover:bg-red-600' :
                                 'bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700'
@@ -125,6 +133,7 @@ const ContentCard = ({
                         <>Post to Instagram <Instagram className="ml-2 h-5 w-5" /></>
                     )}
                 </button>
+                {postError && <p role="alert" className="mt-3 text-sm text-red-600">{postError}</p>}
             </div>
         </div>
     );

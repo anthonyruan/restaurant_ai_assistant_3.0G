@@ -18,7 +18,7 @@ def post_to_instagram(image_url, caption):
     }
     
     try:
-        upload_res = requests.post(upload_url, data=upload_payload)
+        upload_res = requests.post(upload_url, data=upload_payload, timeout=30)
         result = upload_res.json()
         creation_id = result.get("id")
         
@@ -32,14 +32,16 @@ def post_to_instagram(image_url, caption):
             "access_token": access_token
         }
         
-        publish_res = requests.post(publish_url, data=publish_payload)
+        publish_res = requests.post(publish_url, data=publish_payload, timeout=60)
         if publish_res.status_code == 200:
             return {"success": True, "id": publish_res.json().get("id")}
         else:
             return {"success": False, "error": f"Failed to publish: {publish_res.text}"}
             
     except Exception as e:
-        return {"success": False, "error": str(e)}
+        # The exception text can contain the request URL, including the access token.
+        print(f"❌ Instagram request failed: {type(e).__name__}")
+        return {"success": False, "error": "No answer from Instagram. Check your profile before trying again, in case the post went through."}
 
 def refresh_access_token():
     access_token = current_app.config["IG_ACCESS_TOKEN"]
@@ -53,7 +55,7 @@ def refresh_access_token():
     }
     
     try:
-        response = requests.get(url, params=params)
+        response = requests.get(url, params=params, timeout=30)
         data = response.json()
         
         if response.status_code == 200:
@@ -68,7 +70,9 @@ def refresh_access_token():
                 "error": data.get("error", {}).get("message", "Unknown error")
             }
     except Exception as e:
-        return {"success": False, "error": str(e)}
+        # The exception text can contain the request URL, including the access token.
+        print(f"❌ Instagram request failed: {type(e).__name__}")
+        return {"success": False, "error": "Could not reach Instagram. Please try again."}
 
 def check_token_status():
     access_token = current_app.config["IG_ACCESS_TOKEN"]
@@ -83,7 +87,7 @@ def check_token_status():
     }
     
     try:
-        response = requests.get(url, params=params)
+        response = requests.get(url, params=params, timeout=30)
         data = response.json()
         
         if response.status_code == 200 and 'data' in data:
@@ -114,4 +118,6 @@ def check_token_status():
             return {"success": False, "error": "Failed to query Facebook API"}
             
     except Exception as e:
-        return {"success": False, "error": str(e)}
+        # The exception text can contain the request URL, including the access token.
+        print(f"❌ Instagram request failed: {type(e).__name__}")
+        return {"success": False, "error": "Could not reach Instagram. Please try again."}

@@ -7,18 +7,25 @@ import cloudinary
 import cloudinary.uploader
 import cloudinary.api
 
+from app.errors import ServiceError
+
 # No longer needed
 # DISH_IMAGE_MAP_PATH = 'dish_image_map.json'
 
-def _configure_cloudinary():
+def configure_cloudinary():
+    """Set up the Cloudinary client. Returns False if credentials are missing."""
+    if not all(current_app.config.get(key) for key in (
+            'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET')):
+        return False
     cloudinary.config(
         cloud_name=current_app.config['CLOUDINARY_CLOUD_NAME'],
         api_key=current_app.config['CLOUDINARY_API_KEY'],
         api_secret=current_app.config['CLOUDINARY_API_SECRET']
     )
+    return True
 
 def get_all_images():
-    _configure_cloudinary()
+    configure_cloudinary()
     try:
         # Fetch resources from the specific folder
         # We need tags and context to group them
@@ -63,7 +70,7 @@ def get_all_images():
         return {}
 
 def upload_image(file, dish_name):
-    _configure_cloudinary()
+    configure_cloudinary()
     if not file:
         return False, "No file provided"
     
@@ -107,9 +114,24 @@ def upload_image(file, dish_name):
         print(f"Error uploading to Cloudinary: {e}")
         return False, str(e)
 
+def upload_generated_image(image_bytes):
+    """Host an AI-generated image. Kept out of the dish library folder."""
+    if not configure_cloudinary():
+        raise ServiceError("Cloudinary is not configured, so generated images cannot be stored.", status=503)
+    try:
+        result = cloudinary.uploader.upload(
+            io.BytesIO(image_bytes),
+            folder="restaurant_assistant/generated",
+            resource_type="image"
+        )
+        return result["secure_url"]
+    except Exception as e:
+        print(f"Error uploading generated image: {type(e).__name__}: {e}")
+        raise ServiceError("Could not store the generated image.") from e
+
 def delete_image(public_id, dish_name=None):
     # dish_name is unused but kept for API signature compatibility if needed
-    _configure_cloudinary()
+    configure_cloudinary()
     try:
         cloudinary.uploader.destroy(public_id)
         return True
@@ -118,7 +140,7 @@ def delete_image(public_id, dish_name=None):
         return False
 
 def update_image_category(public_id, old_dish, new_dish):
-    _configure_cloudinary()
+    configure_cloudinary()
     try:
         old_tag = f"dish_{old_dish}"
         new_tag = f"dish_{new_dish}"
@@ -136,7 +158,7 @@ def update_image_category(public_id, old_dish, new_dish):
         return False
 
 def get_random_image_for_dish(dish_name):
-    _configure_cloudinary()
+    configure_cloudinary()
     try:
         # Use Search API to find images with the specific tag
         # 1. Exact Match
@@ -251,7 +273,7 @@ def optimize_image_for_instagram(filename):
     return upload_image_from_local(filename)
 
 def upload_image_from_local(filename):
-    _configure_cloudinary()
+    configure_cloudinary()
     upload_folder = current_app.config['UPLOAD_FOLDER']
     file_path = os.path.join(upload_folder, filename)
     

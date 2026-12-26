@@ -6,8 +6,6 @@ const ImageLibrary = () => {
     const [images, setImages] = useState({});
     const [loading, setLoading] = useState(true);
     const [uploading, setUploading] = useState(false);
-    const [selectedFiles, setSelectedFiles] = useState([]);
-    const [dishNameInput, setDishNameInput] = useState('');
 
     const [editingImage, setEditingImage] = useState(null);
     const [newCategory, setNewCategory] = useState('');
