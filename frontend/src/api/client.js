@@ -7,6 +7,41 @@ const client = axios.create({
     },
 });
 
+const TOKEN_KEY = 'auth_token';
+const AUTH_EVENT = 'auth-change';
+
+const setToken = (token) => {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+    window.dispatchEvent(new Event(AUTH_EVENT));
+};
+
+export const hasToken = () => Boolean(localStorage.getItem(TOKEN_KEY));
+export const onAuthChange = (callback) => {
+    window.addEventListener(AUTH_EVENT, callback);
+    return () => window.removeEventListener(AUTH_EVENT, callback);
+};
+
+client.interceptors.request.use((config) => {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+    return config;
+});
+
+client.interceptors.response.use(undefined, (error) => {
+    // The session expired or the password was changed: back to the login form.
+    if (error.response?.status === 401 && hasToken()) setToken(null);
+    return Promise.reject(error);
+});
+
+export const login = async (password) => {
+    const res = await client.post('/auth/login', { password });
+    setToken(res.data.token);
+};
+export const logout = () => setToken(null);
+
+export const getErrorMessage = (error, fallback) => error.response?.data?.error || fallback;
+
 export const getTopDishes = () => client.get('/sales/top-dishes');
 export const getCurrentWeather = () => client.get('/weather/current');
 export const getForecast = () => client.get('/weather/forecast');

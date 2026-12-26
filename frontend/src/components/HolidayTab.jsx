@@ -1,16 +1,10 @@
 import React, { useEffect } from 'react';
-import { getHoliday, generateCaption, generateImage } from '../api/client';
+import { getErrorMessage, getHoliday, generateCaption, generateImage } from '../api/client';
 import ContentCard from './ContentCard';
 import { CalendarHeart } from 'lucide-react';
 
 const HolidayTab = ({ state, setState }) => {
     const { holiday, caption, imageUrl, loadingHoliday, loadingCaption, loadingImage } = state;
-
-    useEffect(() => {
-        if (!holiday) {
-            fetchHolidayData();
-        }
-    }, []);
 
     const fetchHolidayData = async () => {
         try {
@@ -23,7 +17,7 @@ const HolidayTab = ({ state, setState }) => {
             }
         } catch (error) {
             console.error("Failed to fetch holiday", error);
-            setState(prev => ({ ...prev, loadingHoliday: false }));
+            setState(prev => ({ ...prev, loadError: getErrorMessage(error, 'Could not load data.'), loadingHoliday: false }));
         }
     };
 
@@ -32,7 +26,7 @@ const HolidayTab = ({ state, setState }) => {
     };
 
     const handleGenerateCaption = async (message) => {
-        setState(prev => ({ ...prev, loadingCaption: true }));
+        setState(prev => ({ ...prev, loadingCaption: true, captionError: '' }));
         try {
             const res = await generateCaption('holiday', { holiday_message: message });
             const newCaption = res.data.caption;
@@ -40,20 +34,28 @@ const HolidayTab = ({ state, setState }) => {
             handleGenerateImage(newCaption);
         } catch (error) {
             console.error(error);
-            setState(prev => ({ ...prev, loadingCaption: false }));
+            setState(prev => ({ ...prev, caption: '', captionError: getErrorMessage(error, 'Could not generate a caption.'), loadingCaption: false }));
         }
     };
 
     const handleGenerateImage = async (captionText) => {
-        setState(prev => ({ ...prev, loadingImage: true }));
+        setState(prev => ({ ...prev, loadingImage: true, imageError: '' }));
         try {
             const res = await generateImage('holiday', { caption: captionText });
             setState(prev => ({ ...prev, imageUrl: res.data.image_url, loadingImage: false }));
         } catch (error) {
             console.error(error);
-            setState(prev => ({ ...prev, loadingImage: false }));
+            setState(prev => ({ ...prev, imageUrl: '', imageError: getErrorMessage(error, 'Could not load an image.'), loadingImage: false }));
         }
     };
+
+    useEffect(() => {
+        if (!holiday) {
+            fetchHolidayData();
+        }
+        // Load once per visit; the data is kept in the Dashboard state.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     return (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -69,7 +71,7 @@ const HolidayTab = ({ state, setState }) => {
                             <p className="text-lg font-medium text-pink-800">{holiday.message}</p>
                         </div>
                     ) : (
-                        <div className="text-gray-500">No holiday info</div>
+                        <div className="text-red-500">{state.loadError || 'No holiday info'}</div>
                     )}
                 </div>
             </div>
@@ -81,6 +83,9 @@ const HolidayTab = ({ state, setState }) => {
                     imageUrl={imageUrl}
                     onRegenerateCaption={() => holiday && handleGenerateCaption(holiday.message)}
                     onRegenerateImage={() => caption && handleGenerateImage(caption)}
+                    onCaptionChange={(text) => setState(prev => ({ ...prev, caption: text }))}
+                    captionError={state.captionError}
+                    imageError={state.imageError}
                     isLoadingCaption={loadingCaption}
                     isLoadingImage={loadingImage}
                 />

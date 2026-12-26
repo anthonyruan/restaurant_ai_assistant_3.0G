@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { UtensilsCrossed, Image as ImageIcon } from 'lucide-react';
+import { UtensilsCrossed, Image as ImageIcon, LogOut } from 'lucide-react';
+import { logout } from '../api/client';
 
 const Navbar = () => {
     const location = useLocation();
@@ -37,9 +38,14 @@ const Navbar = () => {
                         >
                             Settings
                         </Link>
-                        <div className="h-8 w-8 rounded-full bg-gray-200 flex items-center justify-center text-gray-500">
-                            U
-                        </div>
+                        <button
+                            onClick={logout}
+                            title="Log out"
+                            aria-label="Log out"
+                            className="h-8 w-8 rounded-full bg-gray-200 hover:bg-gray-300 flex items-center justify-center text-gray-500"
+                        >
+                            <LogOut size={16} />
+                        </button>
                     </div>
                 </div>
             </div>

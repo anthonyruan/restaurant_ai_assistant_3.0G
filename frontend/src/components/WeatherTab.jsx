@@ -1,16 +1,10 @@
 import React, { useEffect } from 'react';
-import { getCurrentWeather, getForecast, generateCaption, generateImage } from '../api/client';
+import { getErrorMessage, getCurrentWeather, getForecast, generateCaption, generateImage } from '../api/client';
 import ContentCard from './ContentCard';
 import { CloudSun, Thermometer } from 'lucide-react';
 
 const WeatherTab = ({ state, setState }) => {
     const { weather, forecast, caption, suggestedDish, imageUrl, loadingWeather, loadingCaption, loadingImage } = state;
-
-    useEffect(() => {
-        if (!weather) {
-            fetchWeatherData();
-        }
-    }, []);
 
     const fetchWeatherData = async () => {
         try {
@@ -37,7 +31,7 @@ const WeatherTab = ({ state, setState }) => {
             }
         } catch (error) {
             console.error("Failed to fetch weather", error);
-            setState(prev => ({ ...prev, loadingWeather: false }));
+            setState(prev => ({ ...prev, loadError: getErrorMessage(error, 'Could not load data.'), loadingWeather: false }));
         }
     };
 
@@ -46,7 +40,7 @@ const WeatherTab = ({ state, setState }) => {
     };
 
     const handleGenerateCaption = async (weatherData) => {
-        setState(prev => ({ ...prev, loadingCaption: true }));
+        setState(prev => ({ ...prev, loadingCaption: true, captionError: '' }));
         try {
             const res = await generateCaption('weather', { weather_data: weatherData });
             const newCaption = res.data.caption;
@@ -62,21 +56,29 @@ const WeatherTab = ({ state, setState }) => {
             handleGenerateImage(newDish);
         } catch (error) {
             console.error(error);
-            setState(prev => ({ ...prev, loadingCaption: false }));
+            setState(prev => ({ ...prev, caption: '', captionError: getErrorMessage(error, 'Could not generate a caption.'), loadingCaption: false }));
         }
     };
 
     const handleGenerateImage = async (dishName) => {
-        setState(prev => ({ ...prev, loadingImage: true }));
+        setState(prev => ({ ...prev, loadingImage: true, imageError: '' }));
         try {
             // For weather mode, we now pass dish_name to get library image
             const res = await generateImage('weather', { dish_name: dishName });
             setState(prev => ({ ...prev, imageUrl: res.data.image_url, loadingImage: false }));
         } catch (error) {
             console.error(error);
-            setState(prev => ({ ...prev, loadingImage: false }));
+            setState(prev => ({ ...prev, imageUrl: '', imageError: getErrorMessage(error, 'Could not load an image.'), loadingImage: false }));
         }
     };
+
+    useEffect(() => {
+        if (!weather) {
+            fetchWeatherData();
+        }
+        // Load once per visit; the data is kept in the Dashboard state.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     return (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -93,7 +95,7 @@ const WeatherTab = ({ state, setState }) => {
                             <div className="text-lg font-medium text-gray-700 capitalize">{weather.description}</div>
                         </div>
                     ) : (
-                        <div className="text-red-500">Unavailable</div>
+                        <div className="text-red-500">{state.loadError || 'Unavailable'}</div>
                     )}
                 </div>
 
@@ -120,7 +122,10 @@ const WeatherTab = ({ state, setState }) => {
                     caption={caption}
                     imageUrl={imageUrl}
                     onRegenerateCaption={() => weather && handleGenerateCaption(weather)}
-                    onRegenerateImage={() => caption && handleGenerateImage(caption)}
+                    onRegenerateImage={() => suggestedDish && handleGenerateImage(suggestedDish)}
+                    onCaptionChange={(text) => setState(prev => ({ ...prev, caption: text }))}
+                    captionError={state.captionError}
+                    imageError={state.imageError}
                     isLoadingCaption={loadingCaption}
                     isLoadingImage={loadingImage}
                 />

@@ -1,8 +1,15 @@
 from flask import Blueprint, jsonify, request, send_file, current_app
+from app.auth import require_login
+from app.errors import ServiceError
 from app.services import square_service, weather_service, holiday_service, openai_service, instagram_service, image_service, settings_service
 
 
 api_bp = Blueprint('api', __name__)
+api_bp.before_request(require_login)
+
+@api_bp.errorhandler(ServiceError)
+def handle_service_error(e):
+    return jsonify({"error": e.message}), e.status
 
 @api_bp.route('/sales/top-dishes', methods=['GET'])
 def get_top_dishes():
@@ -51,25 +58,12 @@ def generate_image():
     data = request.json
     mode = data.get('mode')
     
-    if mode == 'sales':
+    if mode in ('sales', 'weather'):
+        # These modes use photos from the library, not AI images
         dish_name = data.get('dish_name')
-        # Use library image
-        image_url = image_service.get_random_image_for_dish(dish_name)
+        image_url = image_service.get_random_image_for_dish(dish_name) if dish_name else None
         if not image_url:
-             # Fallback to placeholder or error? User requested "not AI".
-             # Let's return a placeholder or null to indicate no image found.
-             image_url = "https://via.placeholder.com/400x400.png?text=No+Image+In+Library"
-    elif mode == 'weather':
-        # Weather mode now passes dish_name if available (from caption generation step)
-        dish_name = data.get('dish_name')
-        if dish_name:
-             image_url = image_service.get_random_image_for_dish(dish_name)
-        else:
-             image_url = None
-             
-        if not image_url:
-             image_url = "https://via.placeholder.com/400x400.png?text=No+Image+In+Library"
-             
+            return jsonify({"error": f"No photo of {dish_name or 'this dish'} in the Image Library. Upload one first."}), 404
     elif mode == 'holiday':
         caption = data.get('caption')
         prompt = f"A festive Vietnamese dish celebration. {caption}. Professional food photography."
@@ -84,6 +78,8 @@ def post_instagram():
     data = request.json
     image_url = data.get('image_url')
     caption = data.get('caption')
+    if not image_url or not caption:
+        return jsonify({"success": False, "error": "Both an image and a caption are required"}), 400
     
     # Check if it's a local image (from our own static folder)
     # If so, use the optimized endpoint to ensure it meets Instagram specs

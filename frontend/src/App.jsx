@@ -1,4 +1,5 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import LoginGate from './components/LoginGate';
 import Navbar from './components/Navbar';
 import Dashboard from './pages/Dashboard';
 import ImageLibrary from './pages/ImageLibrary';
@@ -6,6 +7,7 @@ import Settings from './pages/Settings';
 
 function App() {
   return (
+    <LoginGate>
     <Router>
       <div className="min-h-screen bg-gray-50">
         <Navbar />
@@ -18,6 +20,7 @@ function App() {
         </main>
       </div>
     </Router>
+    </LoginGate>
   );
 }
 
